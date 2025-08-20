@@ -1,0 +1,20 @@
+{
+  "ORDER_TICKET": [
+    { 
+      "filter": { "category": "Boisson" }, 
+      "to": "bar",
+      "description": "Envoyer les boissons au bar"
+    },
+    { 
+      "filter": { "category": "Plat" }, 
+      "to": "kitchen",
+      "description": "Envoyer les plats à la cuisine" 
+    }
+  ],
+  "FINAL_RECEIPT": [
+    { 
+      "to": "cashier",
+      "description": "Reçu final à la caisse"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+# Dépendances Node
+node_modules/
+
+# Builds Electron
+dist/
+build/
+out/
+
+# Logs
+*.log
+
+# Fichiers binaires lourds
+*.exe
+*.dll
+*.zip
+*.tar.gz
+*.asar

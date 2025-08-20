@@ -1,0 +1,262 @@
+# Documentation Technique - Système d'Impression SmartOrder
+
+## 🔄 Flux de Travail Complet
+
+### 1. Prise de Commande
+```
+Interface Menu (Web) → Rails Controller → Base de données
+```
+- L'utilisateur sélectionne des items via l'interface web
+- Rails valide et sauvegarde la commande en base
+- La commande reçoit un statut `"en_attente"`
+
+### 2. Broadcasting WebSocket
+```
+Rails → ActionCable → OrdersChannel → Electron Client
+```
+- Rails déclenche un broadcast via `ActionCable.server.broadcast`
+- Le payload JSON contient : `order_id`, `items[]`, `receipt{}`, `table_number`
+- L'application Electron (admin) reçoit la commande en temps réel
+
+### 3. Dispatching des Impressions
+```
+Electron → Rules Engine → Printer Dispatcher → Imprimantes Physiques
+```
+
+#### 3.1 Analyse des Règles (`rules.json`)
+```javascript
+// Exemple de logique de dispatching
+orderRules.forEach(rule => {
+  const filteredItems = items.filter(item => 
+    !rule.filter || Object.keys(rule.filter).every(key => 
+      item[key] === rule.filter[key]
+    )
+  );
+  if (filteredItems.length > 0) {
+    sendJob("ORDER_TICKET", rule.to, { ...payload, items: filteredItems });
+  }
+});
+```
+
+#### 3.2 Résolution des Cibles (`printers.json`)
+```javascript
+const targetConf = printers[targetKey]; // "kitchen" → config imprimante
+if (!targetConf) throw new Error(`Printer target not found: ${targetKey}`);
+```
+
+#### 3.3 Génération et Envoi
+- **ESC/POS** : Génération de commandes binaires via `escpos` library
+- **System** : Génération HTML → PDF → Envoi système d'impression
+- **Virtual** : Simulation console (mode développement)
+
+### 4. Gestion des États
+```
+en_attente → en_preparation → prete → servie
+```
+- L'admin peut modifier les statuts via l'interface web
+- Chaque changement peut déclencher de nouveaux jobs d'impression (optionnel)
+
+## 🏗️ Architecture Technique
+
+### Composants Principaux
+
+#### Backend (Rails)
+```
+Controllers/
+├── CommandesController        # CRUD commandes client
+├── Admin/CommandesController  # Interface admin
+└── Admin/DashboardController  # Tableau de bord
+
+Channels/
+└── OrdersChannel             # WebSocket broadcasting
+
+Models/
+├── Commande                  # Modèle principal commande  
+├── LigneCommande            # Items de commande
+└── AdminUser                # Authentication Devise
+```
+
+#### Frontend Electron
+```
+├── main.js                  # Process principal + WebSocket client
+├── cable-node.js           # Adapter ActionCable pour Node.js
+├── print/
+│   └── dispatcher.js       # Moteur d'impression
+└── config/
+    ├── printers.json       # Configuration imprimantes
+    └── rules.json          # Règles de dispatching
+```
+
+### Flux de Données
+
+```mermaid
+graph TD
+    A[Interface Menu] --> B[Rails Controller]
+    B --> C[Base de Données]
+    B --> D[ActionCable Broadcast]
+    D --> E[Electron WebSocket Client]
+    E --> F[Rules Engine]
+    F --> G[Printer Dispatcher]
+    G --> H[ESC/POS Network]
+    G --> I[System Printer]
+    G --> J[Virtual Logger]
+```
+
+## 🚀 Checklist de Mise en Production
+
+### 1. Configuration Réseau
+- [ ] **Adresses IP statiques** pour imprimantes ESC/POS
+- [ ] **Test de connectivité** : `ping` + `telnet port 9100`
+- [ ] **VLAN dédié** (recommandé) pour sécuriser le réseau d'impression
+- [ ] **Pare-feu configuré** : autoriser port 9100 pour ESC/POS
+
+### 2. Configuration Application
+
+#### `printers.json` - Remplacer mode virtual :
+```json
+// AVANT (développement)
+"kitchen": {
+  "type": "virtual",
+  // ...
+}
+
+// APRÈS (production)  
+"kitchen": {
+  "type": "escpos",
+  "host": "192.168.1.101",
+  "port": 9100,
+  // ...
+}
+```
+
+#### `rules.json` - Adapter aux besoins métier :
+```json
+{
+  "ORDER_TICKET": [
+    { "filter": { "category": "Entrée" }, "to": "kitchen" },
+    { "filter": { "category": "Plat" }, "to": "kitchen" },  
+    { "filter": { "category": "Dessert" }, "to": "kitchen" },
+    { "filter": { "category": "Boisson" }, "to": "bar" },
+    { "filter": { "category": "Café" }, "to": "bar" }
+  ],
+  "FINAL_RECEIPT": [
+    { "to": "cashier" }
+  ]
+}
+```
+
+### 3. Variables d'Environnement
+```bash
+# Rails (.env)
+RAILS_ENV=production
+DATABASE_URL=postgresql://...
+REDIS_URL=redis://...      # Pour ActionCable en production
+SECRET_KEY_BASE=...
+
+# Electron
+NODE_ENV=production
+RAILS_HOST=https://your-domain.com  # Si Rails déployé ailleurs
+```
+
+### 4. Optimisations Production
+
+#### Rails `config/environments/production.rb` :
+```ruby
+# ActionCable pour production
+config.action_cable.url = 'wss://your-domain.com/cable'
+config.action_cable.allowed_request_origins = ['http://your-domain.com', /http:\/\/your-domain.*/]
+
+# Adapter Redis si nécessaire
+config.action_cable.adapter = :redis
+```
+
+#### Electron `package.json` :
+```json
+{
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder",
+    "dist": "electron-builder --publish=never"
+  }
+}
+```
+
+### 5. Tests de Validation
+
+#### Tests Automatisés :
+```javascript
+// Tests unitaires dispatcher
+describe('Printer Dispatcher', () => {
+  it('should route kitchen items to kitchen printer', () => {
+    // Test logic
+  });
+});
+```
+
+#### Tests Manuels :
+1. **Test connectivité** : Chaque imprimante répond sur son IP
+2. **Test dispatching** : Commande test avec différents types d'items  
+3. **Test failover** : Comportement si une imprimante est déconnectée
+4. **Test performance** : Multiple commandes simultanées
+5. **Test réseau** : Fonctionnement avec latence/coupures réseau
+
+### 6. Monitoring et Logs
+
+#### Ajout logging production dans `main.js` :
+```javascript
+const winston = require('winston');
+const logger = winston.createLogger({
+  level: 'info',
+  format: winston.format.combine(
+    winston.format.timestamp(),
+    winston.format.json()
+  ),
+  transports: [
+    new winston.transports.File({ filename: 'smartorder-error.log', level: 'error' }),
+    new winston.transports.File({ filename: 'smartorder-combined.log' })
+  ]
+});
+
+// Remplacer console.log par logger.info
+```
+
+#### Métriques à surveiller :
+- **Taux de succès d'impression** (%)  
+- **Latence WebSocket** (ms)
+- **Erreurs réseau** (count/hour)
+- **Commandes perdues** (count/day)
+
+### 7. Déploiement
+
+#### Distribution Electron :
+```bash
+# Build pour Windows
+npm run build -- --win
+
+# Build pour macOS  
+npm run build -- --mac
+
+# Build pour Linux
+npm run build -- --linux
+```
+
+#### Installation Client :
+1. **Copier l'exécutable** sur les postes admin
+2. **Configurer au démarrage** Windows/macOS
+3. **Tester la connexion** Rails WebSocket
+4. **Valider l'impression** sur tous les postes
+
+## 🛠️ Maintenance Continue
+
+### Logs à Surveiller :
+- **Rails logs** : Erreurs ActionCable, timeouts DB
+- **Electron logs** : Échecs d'impression, déconnexions WebSocket  
+- **Système** : Espace disque, mémoire, réseau
+
+### Mise à Jour :
+- **Configuration imprimantes** : Hot-reload sans redémarrage
+- **Règles de dispatching** : Modification à chaud
+- **Application** : Mise à jour auto ou manuelle selon stratégie
+
+Cette architecture garantit une séparation claire des responsabilités et une maintenance aisée en production.

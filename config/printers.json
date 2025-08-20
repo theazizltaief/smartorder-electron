@@ -1,0 +1,20 @@
+{
+  "cashier": {
+    "type": "virtual",
+    "name": "Caisse - MockPrinter",
+    "description": "Imprimante de caisse (simulée)",
+    "enabled": true
+  },
+  "kitchen": {
+    "type": "virtual", 
+    "name": "Cuisine - MockPrinter",
+    "description": "Imprimante de cuisine (simulée)",
+    "enabled": true
+  },
+  "bar": {
+    "type": "virtual",
+    "name": "Bar - MockPrinter", 
+    "description": "Imprimante de bar (simulée)",
+    "enabled": true
+  }
+}

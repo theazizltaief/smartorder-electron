@@ -1,0 +1,191 @@
+# Guide de Configuration des Imprimantes - SmartOrder
+
+## 📋 Vue d'ensemble
+
+Ce guide vous explique comment configurer les imprimantes réelles dans votre système SmartOrder. Actuellement, le système fonctionne avec des imprimantes virtuelles (mode test). Ce guide vous permettra de passer en production.
+
+## 🔧 Types d'imprimantes supportées
+
+### 1. Imprimantes ESC/POS (Réseau)
+- **Usage :** Tickets de cuisine, bar, reçus thermiques
+- **Connexion :** Ethernet (RJ45) ou WiFi
+- **Format :** Papier thermique 58mm ou 80mm
+- **Exemples :** Epson TM-T88V, Star TSP143, Citizen CT-S310
+
+### 2. Imprimantes système (A4)
+- **Usage :** Reçus détaillés, rapports
+- **Connexion :** USB, réseau, WiFi
+- **Format :** A4 standard
+- **Exemples :** Toute imprimante laser ou jet d'encre standard
+
+## ⚙️ Configuration étape par étape
+
+### Étape 1 : Identification des imprimantes
+
+1. **Notez l'adresse IP** de chaque imprimante ESC/POS :
+   - Imprimez une page de test depuis l'imprimante
+   - Ou consultez votre routeur/switch réseau
+   - Exemple : `192.168.1.100`
+
+2. **Notez le nom système** des imprimantes A4 :
+   - Windows : Panneau de configuration → Imprimantes
+   - Exemple : `HP LaserJet Pro`
+
+### Étape 2 : Modification du fichier de configuration
+
+Ouvrez le fichier `config/printers.json` et modifiez-le selon vos imprimantes :
+
+#### Exemple pour imprimantes ESC/POS :
+```json
+{
+  "cashier": {
+    "type": "escpos",
+    "name": "Caisse - Epson TM-T88",
+    "host": "192.168.1.100",
+    "port": 9100,
+    "description": "Imprimante de caisse",
+    "enabled": true
+  },
+  "kitchen": {
+    "type": "escpos",
+    "name": "Cuisine - Star TSP143",
+    "host": "192.168.1.101", 
+    "port": 9100,
+    "description": "Imprimante de cuisine",
+    "enabled": true
+  }
+}
+```
+
+#### Exemple pour imprimantes système (A4) :
+```json
+{
+  "cashier": {
+    "type": "system",
+    "name": "Caisse - HP LaserJet",
+    "deviceName": "HP LaserJet Pro M404n",
+    "description": "Imprimante A4 de caisse",
+    "enabled": true
+  }
+}
+```
+
+#### Configuration mixte (recommandée) :
+```json
+{
+  "cashier": {
+    "type": "escpos",
+    "name": "Caisse - Reçus thermiques",
+    "host": "192.168.1.100",
+    "port": 9100,
+    "description": "Imprimante thermique pour reçus",
+    "enabled": true
+  },
+  "kitchen": {
+    "type": "escpos", 
+    "name": "Cuisine - Tickets commandes",
+    "host": "192.168.1.101",
+    "port": 9100,
+    "description": "Imprimante cuisine pour tickets",
+    "enabled": true
+  },
+  "bar": {
+    "type": "escpos",
+    "name": "Bar - Tickets boissons", 
+    "host": "192.168.1.102",
+    "port": 9100,
+    "description": "Imprimante bar pour boissons",
+    "enabled": true
+  }
+}
+```
+
+### Étape 3 : Test des imprimantes
+
+1. **Redémarrez l'application Electron**
+2. **Passez une commande test** depuis l'interface menu
+3. **Vérifiez que les tickets s'impriment** sur les bonnes imprimantes :
+   - Plats → Cuisine
+   - Boissons → Bar  
+   - Reçu final → Caisse
+
+### Étape 4 : Résolution des problèmes courants
+
+#### L'imprimante ne répond pas :
+```bash
+# Test de connectivité réseau (Windows)
+ping 192.168.1.100
+telnet 192.168.1.100 9100
+
+# Test de connectivité réseau (Mac/Linux)  
+ping 192.168.1.100
+nc -v 192.168.1.100 9100
+```
+
+#### Messages d'erreur fréquents :
+- **"Network error"** → Vérifiez l'IP et que l'imprimante est allumée
+- **"Printer not found"** → Vérifiez le nom exact de l'imprimante système
+- **"Port 9100 refused"** → L'imprimante n'est pas en mode réseau ESC/POS
+
+#### Solutions :
+1. **Redémarrez l'imprimante** (débranchez 10 secondes)
+2. **Vérifiez les câbles réseau**
+3. **Imprimez une page de test** depuis l'imprimante directement
+4. **Contactez votre administrateur réseau** si problème de connectivité
+
+## 📝 Personnalisation des règles
+
+Le fichier `config/rules.json` définit quels types de commandes vont à quelle imprimante :
+
+```json
+{
+  "ORDER_TICKET": [
+    { 
+      "filter": { "category": "Boisson" }, 
+      "to": "bar"
+    },
+    { 
+      "filter": { "category": "Plat" }, 
+      "to": "kitchen" 
+    }
+  ],
+  "FINAL_RECEIPT": [
+    { 
+      "to": "cashier"
+    }
+  ]
+}
+```
+
+**Modifications possibles :**
+- Ajouter une imprimante `"dessert"` pour les desserts
+- Séparer les `"Entrée"` et `"Plat principal"`
+- Envoyer certains plats à des imprimantes spécifiques
+
+## 🚨 Points d'attention
+
+### Sécurité réseau :
+- **Utilisez un réseau privé** (pas Internet public)
+- **Configurez un VLAN dédié** si possible
+- **Notez les adresses IP fixes** pour éviter les changements
+
+### Maintenance :
+- **Gardez du papier thermique de rechange**
+- **Nettoyez les têtes d'impression** régulièrement
+- **Testez les imprimantes** chaque jour avant l'ouverture
+
+### Sauvegarde :
+- **Sauvegardez vos fichiers de configuration** (`printers.json`, `rules.json`)
+- **Documentez votre configuration réseau** (IPs, mots de passe WiFi)
+
+## 📞 Support technique
+
+En cas de problème :
+1. **Vérifiez les logs** dans la console Electron
+2. **Testez une impression directe** depuis l'imprimante
+3. **Contactez votre prestataire informatique**
+4. **Gardez ce guide à portée de main**
+
+---
+
+**Note :** Ce guide couvre la configuration standard. Des imprimantes spécifiques peuvent nécessiter des paramètres particuliers (vitesse, encodage, etc.).
